@@ -64,8 +64,6 @@ button.danger{color:#a44}
 #eventSide{display:flex;gap:24px;margin-bottom:21px;font-size:18px}
 .radio-label{display:flex;align-items:center;gap:9px;cursor:pointer}
 .radio-label input{width:19px;height:19px}
-.gate{position:fixed;inset:0;z-index:30;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
-.gate[hidden]{display:none}
 @media(max-width:620px){
  .page{padding:0 10px 35px}.top{padding:0 10px}
  .people{padding:40px 5px 26px;gap:12px}
@@ -100,13 +98,6 @@ button.danger{color:#a44}
 </div>
 <button class="add-button" id="openAdd" aria-label="타임라인 사건 추가" title="사건 추가">+</button>
 
-<!-- 로그인 -->
-<div class="gate" id="gate">
- <div id="gateMessage">불러오는 중입니다.</div>
- <button class="action primary" id="login" hidden>Google로 로그인</button>
- <button class="action" id="gateLogout" hidden>다른 계정으로 로그인</button>
-</div>
-
 <!-- 설정 -->
 <div class="backdrop" id="settingsBackdrop">
  <section class="modal" role="dialog" aria-modal="true">
@@ -123,7 +114,6 @@ button.danger{color:#a44}
   <div class="field"><label for="bColorInput">테마 색 (컬러 코드)</label><input id="bColorInput" type="text" placeholder="#7fa9c7"></div>
   <div class="field"><label for="bDescInput">설명</label><input id="bDescInput" type="text"></div>
   <div class="actions">
-   <button class="action" id="logout" style="margin-right:auto">로그아웃</button>
    <button class="action" id="cancelSettings">취소</button>
    <button class="action" id="exportPdf">내보내기</button>
    <button class="action primary" id="saveSettings">저장</button>
@@ -149,21 +139,7 @@ button.danger{color:#a44}
  </section>
 </div>
 
-<script type="module">
-import{initializeApp}from"https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import{getFirestore,doc,collection,query,orderBy,onSnapshot,getDocFromServer,setDoc,updateDoc,deleteDoc,writeBatch}from"https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
-const firebaseConfig={
- apiKey:"AIzaSyBCIbylLC1Y8M30UVbil6owqF44Bf7p7Ag",
- authDomain:"timeline-94dd1.firebaseapp.com",
- projectId:"timeline-94dd1",
- storageBucket:"timeline-94dd1.firebasestorage.app",
- messagingSenderId:"1089313813426",
- appId:"1:1089313813426:web:07379421ec40e9193a6aab"
-};
-const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-const mainRef=doc(db,"timelines","main"),eventsRef=collection(mainRef,"events");
+<script>
 const KEY="characterTimelineData_v2";
 const defaults={
  pairName:"페어명",
@@ -175,30 +151,28 @@ const defaults={
   {id:3,year:2025,side:"A",content:"마지막 노드입니다. 지정한 색상으로 꽉 찬 동그라미가 표시됩니다."}
  ]
 };
+let data;
+try{
+ data=JSON.parse(localStorage.getItem(KEY));
+ if(!data) {
+  const old=JSON.parse(localStorage.getItem("characterTimelineData_v1"));
+  data=old?{
+   pairName:old.author||defaults.pairName,
+   personA:{name:old.personA?.name||"인물 A",desc:old.personA?.desc||defaults.personA.desc,color:"#c98282"},
+   personB:{name:old.personB?.name||"인물 B",desc:old.personB?.desc||defaults.personB.desc,color:"#7fa9c7"},
+   events:(old.events||[]).map(e=>({id:e.id,year:e.year,side:e.side,content:[e.title,e.desc].filter(Boolean).join("\n")}))
+  }:structuredClone(defaults);
+ }
+}catch{data=structuredClone(defaults)}
+data.personA={...defaults.personA,...data.personA};data.personB={...defaults.personB,...data.personB};data.events=data.events||[];
 const oneLine=v=>String(v||"").replace(/\s*[\r\n]+\s*/g," ");
-let data={...structuredClone(defaults),events:[]};
-// 온라인에 아직 내용이 없을 때 올릴 데이터: 이 브라우저에 저장해 둔 내용, 없으면 예시
-function initialData(){
- let saved=null;
- try{saved=JSON.parse(localStorage.getItem(KEY))}catch{}
- const d=saved||structuredClone(defaults);
- const events=[...(d.events||[])];
- if(!d.manualOrder)events.sort((a,b)=>Number(a.year)-Number(b.year)||Number(a.id)-Number(b.id));
- const person=(p,base)=>({name:p?.name||base.name,color:p?.color||base.color,desc:oneLine(p?.desc??base.desc)});
- return{pairName:d.pairName??defaults.pairName,personA:person(d.personA,defaults.personA),personB:person(d.personB,defaults.personB),events};
-}
-function writeAll(d){
- const batch=writeBatch(db);
- data.events.forEach(ev=>batch.delete(doc(eventsRef,ev.id)));
- batch.set(mainRef,{pairName:d.pairName,personA:d.personA,personB:d.personB});
- d.events.forEach((ev,i)=>batch.set(doc(eventsRef),{year:ev.year,side:ev.side,content:ev.content,order:i}));
- return batch.commit();
-}
+delete data.personA.image;delete data.personB.image;
+data.personA.desc=oneLine(data.personA.desc);data.personB.desc=oneLine(data.personB.desc);
+// 저장된 배열 순서가 곧 화면 순서. 기존 데이터는 처음 한 번만 연도순으로 정렬
+if(!data.manualOrder){data.events.sort((a,b)=>Number(a.year)-Number(b.year)||Number(a.id)-Number(b.id));data.manualOrder=true}
 const $=id=>document.getElementById(id);
 function validColor(value,fallback){return /^#[0-9a-fA-F]{6}$/.test(value||"")?value:fallback}
 function render(){
- if(drag){pendingRender=true;return}
- pendingRender=false;
  $("pairName").textContent=data.pairName||"";
  $("personAName").textContent=data.personA.name||"인물 A";$("personADesc").textContent=data.personA.desc||"";
  $("personBName").textContent=data.personB.name||"인물 B";$("personBDesc").textContent=data.personB.desc||"";
@@ -219,7 +193,7 @@ function render(){
  });
 }
 // 드래그로 순서 변경 (마우스: 바로 끌기 / 터치: 길게 누른 뒤 끌기)
-let drag=null,pendingRender=false;
+let drag=null;
 function startDrag(e){
  if(drag||e.button!==0||!e.isPrimary)return;
  const row=e.currentTarget,touch=e.pointerType==="touch";
@@ -242,18 +216,13 @@ function moveRow(){
 function endDrag(commit){
  if(!drag)return;
  const active=drag.active;clearTimeout(drag.timer);drag=null;
- if(!active){if(pendingRender)render();return}
+ if(!active)return;
  document.body.classList.remove("is-dragging");
  if(commit){
   const ids=[...$("timeline").querySelectorAll(".event")].map(el=>el.dataset.id);
-  const batch=writeBatch(db);let changed=false;
-  ids.filter(id=>data.events.some(ev=>ev.id===id)).forEach((id,i)=>{
-   const ev=data.events.find(x=>x.id===id);
-   if(ev.order!==i){batch.update(doc(eventsRef,id),{order:i});changed=true}
-  });
-  if(changed)batch.commit().catch(fail);
- }
- render();
+  data.events.sort((a,b)=>ids.indexOf(String(a.id))-ids.indexOf(String(b.id)));
+  save();
+ }else render();
 }
 document.addEventListener("pointermove",e=>{
  if(!drag||e.pointerId!==drag.pointerId)return;
@@ -272,54 +241,11 @@ document.addEventListener("pointercancel",e=>{if(drag&&e.pointerId===drag.pointe
 document.addEventListener("touchmove",e=>{if(drag&&drag.active)e.preventDefault()},{passive:false});
 document.addEventListener("contextmenu",e=>{if(drag&&drag.touch)e.preventDefault()});
 
-function fail(err){console.error(err);alert("저장하지 못했습니다. 인터넷 연결과 접근 권한을 확인해 주세요.")}
-
-// 로그인과 실시간 동기화
-let stops=[];
-function showGate(message,{login=false,logout=false}={}){
- $("gate").hidden=false;$("gateMessage").textContent=message;
- $("login").hidden=!login;$("gateLogout").hidden=!logout;
-}
-function loadError(err){
- console.error(err);
- showGate(err.code==="permission-denied"?"이 계정은 접근 권한이 없습니다. ("+(auth.currentUser?.email||"")+")":"내용을 불러오지 못했습니다. 새로고침해 주세요.",{logout:true});
-}
-onAuthStateChanged(auth,async user=>{
- stops.forEach(stop=>stop());stops=[];
- closeSettings();closeEvent();
- data={...structuredClone(defaults),events:[]};
- if(!user){showGate("로그인하면 타임라인을 볼 수 있습니다.",{login:true});return}
- showGate("불러오는 중입니다.");
- try{
-  if(!(await getDocFromServer(mainRef)).exists())await writeAll(initialData());
-  let ready=0;
-  const show=bit=>{ready|=bit;if(ready===3){$("gate").hidden=true;render()}};
-  stops.push(onSnapshot(mainRef,snap=>{
-   const d=snap.data()||{};
-   data.pairName=d.pairName??"";
-   data.personA={...defaults.personA,...d.personA};data.personB={...defaults.personB,...d.personB};
-   show(1);
-  },loadError));
-  stops.push(onSnapshot(query(eventsRef,orderBy("order")),snap=>{
-   data.events=snap.docs.map(x=>({...x.data(),id:x.id}));
-   show(2);
-  },loadError));
- }catch(err){loadError(err)}
-});
-$("login").onclick=()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(err=>{
- console.error(err);
- if(err.code!=="auth/popup-closed-by-user")showGate("로그인하지 못했습니다. ("+(err.code||err.message)+")",{login:true});
-});
-$("logout").onclick=$("gateLogout").onclick=()=>signOut(auth).catch(fail);
-
-let opened={};
-const settingFields={"pairName":"pairInput","personA.name":"aNameInput","personA.color":"aColorInput","personA.desc":"aDescInput","personB.name":"bNameInput","personB.color":"bColorInput","personB.desc":"bDescInput"};
-const settingValues=()=>Object.fromEntries(Object.entries(settingFields).map(([key,id])=>[key,$(id).value]));
+function save(){localStorage.setItem(KEY,JSON.stringify(data));render()}
 function openSettings(){
  $("pairInput").value=data.pairName||"";
  $("aNameInput").value=data.personA.name;$("aColorInput").value=data.personA.color;$("aDescInput").value=data.personA.desc;
  $("bNameInput").value=data.personB.name;$("bColorInput").value=data.personB.color;$("bDescInput").value=data.personB.desc;
- opened=settingValues();
  $("settingsBackdrop").classList.add("open");
 }
 function closeSettings(){$("settingsBackdrop").classList.remove("open")}
@@ -328,15 +254,16 @@ $("settingsBackdrop").addEventListener("click",e=>{if(e.target===$("settingsBack
 $("saveSettings").onclick=()=>{
  const ac=$("aColorInput").value.trim(),bc=$("bColorInput").value.trim();
  if(!/^#[0-9a-fA-F]{6}$/.test(ac)||!/^#[0-9a-fA-F]{6}$/.test(bc)){alert("테마 색은 #RRGGBB 형식으로 입력해 주세요. 예: #c98282");return}
- // 상대가 동시에 고친 항목을 덮어쓰지 않도록, 내가 바꾼 항목만 저장
- const changes=Object.fromEntries(Object.entries(settingValues()).filter(([key,value])=>value!==opened[key]).map(([key,value])=>[key,value.trim()]));
- if(Object.keys(changes).length)updateDoc(mainRef,changes).catch(fail);
- closeSettings();
+ data.pairName=$("pairInput").value.trim();
+ data.personA={name:$("aNameInput").value.trim()||"인물 A",color:ac,desc:$("aDescInput").value};
+ data.personB={name:$("bNameInput").value.trim()||"인물 B",color:bc,desc:$("bDescInput").value};
+ save();closeSettings();
 };
 // 전체 초기화
 $("resetAll").onclick=()=>{
- if(!confirm("주의: 함께 쓰는 두 사람 모두의 페어 이름, 인물 설정, 모든 타임라인 사건이 삭제되고 처음 상태로 돌아갑니다.\n삭제한 내용은 되돌릴 수 없습니다. 초기화할까요?"))return;
- writeAll(structuredClone(defaults)).catch(fail);closeSettings();
+ if(!confirm("주의: 페어 이름, 인물 설정, 모든 타임라인 사건이 삭제되고 처음 상태로 돌아갑니다.\n삭제한 내용은 되돌릴 수 없습니다. 초기화할까요?"))return;
+ data=structuredClone(defaults);data.manualOrder=true;
+ save();closeSettings();
 };
 
 // 화면 모습 그대로 PDF 저장: 화면을 이미지로 그린 뒤 한 페이지짜리 PDF에 담음
@@ -407,15 +334,16 @@ $("saveEvent").onclick=()=>{
  const year=$("eventYear").value.trim(),content=$("eventContent").value.trim(),side=document.querySelector('input[name="eventSide"]:checked').value;
  if(!year){alert("연도를 입력해 주세요.");return}
  if(!content){alert("사건 내용을 입력해 주세요.");return}
- if(editingId!==null)updateDoc(doc(eventsRef,editingId),{year,content,side}).catch(fail);
- else setDoc(doc(eventsRef),{year,content,side,order:data.events.reduce((m,ev)=>Math.max(m,ev.order+1),0)}).catch(fail);
- closeEvent();
+ if(editingId!==null){const ev=data.events.find(x=>String(x.id)===String(editingId));if(ev)Object.assign(ev,{year,content,side})}
+ else data.events.push({id:Date.now(),year,content,side});
+ save();closeEvent();
 };
 $("deleteEvent").onclick=()=>{
  if(editingId===null)return;
- if(confirm("이 사건을 삭제할까요?")){deleteDoc(doc(eventsRef,editingId)).catch(fail);closeEvent()}
+ if(confirm("이 사건을 삭제할까요?")){data.events=data.events.filter(x=>String(x.id)!==String(editingId));save();closeEvent()}
 };
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){endDrag(false);closeSettings();closeEvent()}});
+render();
 </script>
 </body>
 </html>
