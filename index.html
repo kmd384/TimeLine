@@ -312,7 +312,7 @@ onAuthStateChanged(auth,async user=>{
  }catch(err){loadError(err)}
 });
 // 아이디만 입력하면 Firebase 계정 형식(이메일)으로 바꿔서 로그인
-const ID_DOMAIN="@timeline.example";
+const ID_DOMAIN="@gmail.com";
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const email=$("loginId").value.trim().toLowerCase()+ID_DOMAIN;
