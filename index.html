@@ -115,7 +115,6 @@ button.danger{color:#a44}
 <!-- 설정 -->
 <div class="backdrop" id="settingsBackdrop">
  <section class="modal" role="dialog" aria-modal="true">
-  <div class="modal-head"><h2>타임라인 설정</h2><button type="button" class="action reset" id="resetAll">초기화</button></div>
   <div class="field"><label for="pairInput">페어 이름</label><input id="pairInput" type="text" placeholder="페어 이름"></div>
   <hr class="divider">
   <div class="section-title" style="border:0;padding:0;margin-top:0">인물 A - 왼쪽</div>
@@ -349,11 +348,7 @@ $("saveSettings").onclick=()=>{
  if(Object.keys(changes).length)updateDoc(mainRef,changes).catch(fail);
  closeSettings();
 };
-// 전체 초기화
-$("resetAll").onclick=()=>{
- if(!confirm("주의: 함께 쓰는 두 사람 모두의 페어 이름, 인물 설정, 모든 타임라인 사건이 삭제되고 처음 상태로 돌아갑니다.\n삭제한 내용은 되돌릴 수 없습니다. 초기화할까요?"))return;
- writeAll(structuredClone(defaults)).catch(fail);closeSettings();
-};
+
 
 // 화면 모습 그대로 PDF 저장: 화면을 이미지로 그린 뒤 한 페이지짜리 PDF에 담음
 async function captureScreen(){
